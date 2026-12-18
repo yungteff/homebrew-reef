@@ -1,6 +1,8 @@
 # Reef
 
-A living 3D aquarium for the macOS and Linux desktop. Feed seven starter fish, watch their fry hatch, and see smaller fish dart into coral when predators approach. The entire reef runs locally.
+Remember those live aquarium wallpapers on Windows PCs in the 2010s? You’d minimize a window and catch a little school of fish swimming past.
+
+Reef brings that feeling to macOS and Linux. You start with seven tropical fish. Drop food anywhere on your desktop, watch the fry hatch, and see smaller fish dart into coral when a predator approaches. The aquarium runs locally.
 
 [macOS](#macos) · [Linux](#linux) · [Feeding and care](#feeding-and-care) · [Performance](#background-performance) · [MIT license](LICENSE)
 
@@ -14,22 +16,24 @@ On a Mac, right-click 🐠 to start feeding. On Linux, run `reef --feed-mode` wh
 
 ## macOS
 
-With Xcode Command Line Tools installed, build and launch the app from the repository root.
+Install with Homebrew and launch Reef.
 
 ```sh
+brew tap yungteff/reef
+brew install --HEAD yungteff/reef/reef
+reef
+```
+
+To build the app directly with Xcode Command Line Tools, run
+
+```sh
+git clone https://github.com/yungteff/homebrew-reef.git
+cd homebrew-reef
 make app
 open Reef.app
 ```
 
-For Homebrew, run these commands from a Git clone on the main branch.
-
-```sh
-brew tap reef-local/reef "file://$PWD"
-brew install --HEAD reef-local/reef/reef
-reef
-```
-
-Keep the original checkout in place for tap updates. Homebrew builds the committed main branch from the tap. A save lock prevents two running copies from writing to the same aquarium.
+A save lock prevents two running copies from writing to the same aquarium.
 
 * Open **🐠 → Fish shop** for live previews, prices, population and purchases. Use **My fish** to view individual residents. Click a swimming fish on the desktop or in the window to see age, hunger, health, meal count and breeding status. If desktop clicks are intercepted by Finder or another window, select the fish in **My fish**.
 * Click **🐠 → Feed anywhere**, right-click 🐠, or press **Control + Option + F** to bring the aquarium over your windows. Click anywhere in the water to drop the selected food, even on a fish. Right-click the water, click 🐠, or repeat the shortcut to return to work. Feeding mode ends automatically after 60 seconds without a click. The menu bar and Dock keep their normal controls.
@@ -38,13 +42,15 @@ Keep the original checkout in place for tap updates. Homebrew builds the committ
 * Run `reef --window` for direct click feeding in a resizable window.
 * The first upgrade from 0.2 backs up meal counts in `growth.v2.bak` next to the save. The tank is stored in `~/Library/Application Support/Reef/growth`.
 
-To remove the local Homebrew build, quit Reef and run `brew uninstall reef && brew untap reef-local/reef`. This preserves saves.
+To remove the Homebrew build, quit Reef and run `brew uninstall reef && brew untap yungteff/reef`. This preserves saves.
 
 ## Linux
 
-Requires C++17, OpenGL 3.2 with GLX, X11 and Xext. On Debian or Ubuntu, from a checkout, run
+Requires C++17, OpenGL 3.2 with GLX, X11 and Xext. On Debian or Ubuntu, run
 
 ```sh
+git clone https://github.com/yungteff/homebrew-reef.git
+cd homebrew-reef
 sudo apt install build-essential libgl-dev libx11-dev libxext-dev
 make
 make test
