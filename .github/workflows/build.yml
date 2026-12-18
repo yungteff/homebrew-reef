@@ -1,0 +1,20 @@
+name: Build Reef
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libgl-dev libx11-dev libxext-dev xvfb xauth libgl1-mesa-dri
+      - run: make && make test && ./reef --version && ./reef --help
+      - run: make install PREFIX="$RUNNER_TEMP/reef" && "$RUNNER_TEMP/reef/bin/reef" --version
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a ./reef --smoke
+      - if: runner.os == 'macOS'
+        run: make app && codesign --verify --strict Reef.app
