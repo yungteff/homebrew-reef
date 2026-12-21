@@ -10,6 +10,7 @@
 #include "water.hpp"
 #include "fish.hpp"
 #include "octopus.hpp"
+#include "orca.hpp"
 #include "garden.hpp"
 #include <stdexcept>
 GLuint program(const char* v,const char* f){
@@ -66,7 +67,7 @@ void main(){
 }
 )");
     struct Uniforms {
-        GLint pose,anim,kind,species,life,wild,aspect,time,root,xy,type,angle,motion,cover;
+        GLint pose,anim,kind,species,life,wild,aspect,time,root,xy,type,angle,motion,cover,wounds;
         explicit Uniforms(GLuint p):
             pose(glGetUniformLocation(p,"pose")),anim(glGetUniformLocation(p,"anim")),
             kind(glGetUniformLocation(p,"kind")),species(glGetUniformLocation(p,"species")),
@@ -74,10 +75,10 @@ void main(){
             aspect(glGetUniformLocation(p,"aspect")),time(glGetUniformLocation(p,"time")),
             root(glGetUniformLocation(p,"root")),xy(glGetUniformLocation(p,"xy")),
             type(glGetUniformLocation(p,"type")),angle(glGetUniformLocation(p,"angle")),
-            motion(glGetUniformLocation(p,"motion")),cover(glGetUniformLocation(p,"cover")){}
+            motion(glGetUniformLocation(p,"motion")),cover(glGetUniformLocation(p,"cover")),wounds(glGetUniformLocation(p,"wounds[0]")){}
     };
     Uniforms fishU{body},gardenU{garden},waterU{water},foodU{pellet};
-    GLuint fishGrid,smallGrid,gardenGrid,cephalopod=0;
+    GLuint fishGrid,smallGrid,gardenGrid,cephalopod=0,cetacean=0;
     // Share grid corners between adjacent triangles. Each part keeps its
     // own seam vertices and the original triangle order.
     static GLuint mesh(int parts,int columns,int rows,int step=1,int shortStripsFrom=-1){
@@ -178,6 +179,17 @@ void main(){frag=texture(sea,uv);}
             // Sample every other grid point on small silhouettes.
             bool small=f.kind!=octopus && f.scale*h<48;
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,small?smallGrid:fishGrid);
+            if(f.kind==orca){
+                if(!cetacean)cetacean=program(orcaVertex,orcaSkin);
+                glUseProgram(cetacean);
+                glUniform4f(glGetUniformLocation(cetacean,"pose"),f.x,f.y,f.scale,f.depth);
+                glUniform4f(glGetUniformLocation(cetacean,"anim"),f.heading,f.tilt,f.phase,f.effort);
+                glUniform4f(glGetUniformLocation(cetacean,"life"),f.bite,f.health,f.bank,f.fullness);
+                glUniform1f(glGetUniformLocation(cetacean,"aspect"),t.aspect);
+                glUniform1f(glGetUniformLocation(cetacean,"time"),t.time);
+                glDrawElements(GL_TRIANGLES,(small?256:1024)*6*10,GL_UNSIGNED_INT,nullptr);
+                glUseProgram(body);continue;
+            }
             if(f.kind==octopus){
                 if(!cephalopod)cephalopod=program(octoVertex,octoSkin);
                 glUseProgram(cephalopod);
@@ -195,6 +207,7 @@ void main(){frag=texture(sea,uv);}
             glUniform1i(fishU.kind,f.kind==3?0:f.kind==4?2:f.kind);
             glUniform1i(fishU.species,f.kind);
             glUniform4f(fishU.life,f.bite,f.health,f.bank,f.fullness);
+            glUniform4fv(fishU.wounds,3,&f.wounds[0].x);
             glDrawElements(GL_TRIANGLES,(small?256:1024)*6*10,GL_UNSIGNED_INT,nullptr);
         }
         glDisable(GL_BLEND);glUseProgram(pellet);
@@ -229,6 +242,7 @@ void main(){frag=texture(sea,uv);}
         f.kind=kind;
         f.fullness=resident?resident->fullness:.5;
         f.health=resident?resident->health:1.;
+        f.wounds=resident?resident->wounds:std::array<BiteMark,3>{};
         f.scale=.43f;
         f.x=.54f+.03f*sinf(seconds*.7f);
         f.y=.53f+.025f*sinf(seconds*1.35f);

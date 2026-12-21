@@ -293,12 +293,14 @@ static NSString* ageText(double seconds){
         message.frame=NSMakeRect(251,79,244,24);
         message.stringValue=f->needsFeeding()?@"Hungry predator • Feed now":f->ready()?@"Ready to breed":f->breed>0?[NSString stringWithFormat:@"Breeding rest   ·   %@",ageText(f->breed)]:f->fullness<.15?@"Needs food":@"Growing in the reef";
         if(f->huntGrace>0&&f->fullness<=.5)message.stringValue=[NSString stringWithFormat:@"Feed within %@",ageText(ceil(f->huntGrace))];
+        if(kind==shark&&std::any_of(f->wounds.begin(),f->wounds.end(),[](const BiteMark &w){return w.radius>0;}))
+            message.stringValue=@"Orca bite wounds • Feed to recover";
         if(auto state=f->escapeStatus())message.stringValue=[NSString stringWithUTF8String:state];
         if(kind==octopus&&!f->needsFeeding())message.stringValue=f->cover>.55f?@"Sheltering in coral":@"Exploring the seabed";
     }else{
         message.frame=NSMakeRect(251,79,244,24);
         int owned=0;for(auto &r:tank->fish)if(r.kind==kind)owned++;
-        subtitle.stringValue=(@[@"White bands and a rounded orange tail",@"Deep blue markings and a forked yellow tail",@"A golden body with dark vertical bands",@"Violet scales fading into a yellow tail",@"A long snout and narrow copper bands",@"Predator • Hunts smaller fish at 50% hunger",@"Apex predator • Groupers first, other fish at 65% hunger",@"Coral dweller • Groupers first, other fish at 65% hunger"])[kind];
+        subtitle.stringValue=(@[@"White bands and a rounded orange tail",@"Deep blue markings and a forked yellow tail",@"A golden body with dark vertical bands",@"Violet scales fading into a yellow tail",@"A long snout and narrow copper bands",@"Predator • Hunts smaller fish at 50% hunger",@"Apex predator • Groupers first, other fish at 65% hunger",@"Coral dweller • Groupers first, other fish at 65% hunger",@"Alpha of the reef • Hunts sharks with repeated bites"])[kind];
         labels=@[@"Favorite food",@"In your reef",@"Price"];
         data=@[[NSString stringWithUTF8String:foods[favorite(kind)]],[NSString stringWithFormat:@"%d",owned],[NSString stringWithFormat:@"%d coins",prices[kind]]];
         buy.enabled=tank->coins>=prices[kind];

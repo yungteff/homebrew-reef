@@ -3,6 +3,7 @@ uniform vec4 pose,anim;
 uniform float aspect,time;
 uniform int kind,species;
 uniform vec4 life;
+uniform vec4 wounds[3];
 out vec3 local,pos,normal;
 out vec2 param;
 flat out int part;
@@ -109,6 +110,7 @@ in vec2 param;
 flat in int part;
 uniform int kind,species;
 uniform vec4 life;
+uniform vec4 wounds[3];
 uniform vec4 pose,anim;
 uniform float time;
 uniform bool wild;
@@ -117,6 +119,15 @@ float stripe(float d,float w){return 1.-smoothstep(w,w+.019,abs(d));}
 void main(){
  bool eye=part==6||part==7;
  bool fin=part!=0&&!eye;
+ float biteRim=0.;
+ if(species==6&&!eye){
+   for(int i=0;i<3;i++)if(wounds[i].z>0.){
+     vec2 q=(local.xy-wounds[i].xy)/vec2(wounds[i].z*1.25,wounds[i].z);
+     float edge=length(q)+.045*cos(atan(q.y,q.x)*7.);
+     if(edge<.72)discard;
+     biteRim=max(biteRim,(1.-smoothstep(.76,1.08,edge))*min(1.,.55+wounds[i].w));
+   }
+ }
  vec3 n=fin?normalize(cross(dFdx(pos),dFdy(pos))):normalize(normal);
  float x=local.x,y=local.y,u=param.x,v=param.y;
  vec3 ink=vec3(.032,.039,.061), gold=vec3(1.,.72,.064);
@@ -206,6 +217,7 @@ void main(){
   col=mix(col,vec3(.004,.012,.02),1.-smoothstep(.037,.045,d));
   col+=vec3(.93)*exp(-3200.*dot(q-vec2(.016,.022),q-vec2(.016,.022)));
  }
+ if(biteRim>0.)col=mix(col,vec3(.39,.12,.11),biteRim);
  vec3 l=normalize(vec3(-.34,.83,.62));
  float spec=pow(max(0.,dot(n,normalize(l+vec3(0,0,1)))),eye?55.:15.);
  float light=max(0.,dot(n,l));

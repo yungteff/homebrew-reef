@@ -10,6 +10,21 @@ int main(){
     assert(frameRate(exposed(screen,{{0,0,90,140},{5,40,40,50}}))==8);
     assert(frameRate(exposed(screen,{{-10,30,90,150}}))==15);
     assert(frameRate(exposed(screen,{{0,0,100,30},{0,130,100,80}}))==30);
+    Tank care("");
+    for(auto &f:care.fish){f.fullness=1;f.health=1;}
+    assert(care.careAlert().level==0&&care.careAlert().affected==0);
+    care.fish[0].fullness=.10;
+    assert(care.careAlert().level==1&&care.careAlert().affected==1);
+    care.fish[1].health=.20;
+    assert(care.careAlert().level==2&&care.careAlert().critical==1&&care.careAlert().worstID==care.fish[1].id);
+    care.fish[2].fullness=0;
+    assert(care.careAlert().critical==2&&care.careAlert().affected==3);
+    care.fish[1].health=1;care.fish[2].fullness=1;
+    assert(care.careAlert().level==1&&care.careAlert().critical==0);
+    care.fish[0].fullness=1;assert(care.careAlert().level==0);
+    care.fish[0].health=.5;assert(care.careAlert().level==1);
+    care.fish[0].health=.30;assert(care.careAlert().level==2);
+    care.fish[0].health=0;assert(care.careAlert().level==0);
     Tank idle("");
     idle.feed(.5,.8);
     for(int i=0;i<60;i++)idle.advance(.5);
@@ -196,7 +211,8 @@ int main(){
     for(int kind=0;kind<varieties;kind++){
         Fish model{};
         model.kind=kind;model.meals=200;
-        assert(std::abs(model.length()*meshSpan[kind]*waterHeightCm-adultCm[kind])<.001f);
+        assert(std::abs(model.lengthCm()-adultCm[kind])<.001f);
+        assert(model.length()>=.0319f);
         model.meals=0;
         assert(model.lengthCm()<adultCm[kind]);
     }
@@ -219,7 +235,7 @@ int main(){
         sim.coins=prices[kind];
         assert(sim.buy(kind));
         auto &adult=sim.fish.back();
-        assert(adult.scale>sim.fish.front().scale/.74f);
+        assert(adult.lengthCm()>sim.fish.front().lengthCm()/.74f);
         sim.life(1295);
         assert(!adult.hungryHunter()&&adult.needsFeeding());
         sim.life(2);
@@ -370,6 +386,65 @@ int main(){
     for(int i=0;i<30;i++)single.update(.03f);
     int bites=0;for(auto &f:single.fish)bites+=f.meals;
     assert(bites==1 && single.food.empty());
+    // The alpha hunts sharks, cannot be hunted, and takes separate bites.
+    Tank pod("");pod.fish.clear();pod.fish.reserve(4);
+    assert(pod.adoptOrcas());assert(!pod.adoptOrcas());assert(pod.fish.size()==2);
+    pod.fish.resize(1);
+    auto &killer=pod.fish[0];killer.huntGrace=0;killer.fullness=.4;killer.heading=0;killer.tilt=0;
+    auto &victim=pod.add(shark,pod.next++);victim.fullness=1;
+    assert(killer.canEat(victim));assert(!victim.canEat(killer));
+    Fish grouper{};grouper.kind=predator;grouper.fullness=.2;
+    assert(!killer.canEat(grouper));assert(!grouper.canEat(killer));
+    auto contact=[&]{
+        killer.heading=0;killer.tilt=0;killer.cooldown=0;killer.rest=0;killer.fullness=.4;
+        killer.y=.6f;victim.x=.60f;victim.y=.5f;victim.heading=0;victim.tilt=0;
+        victim.escape=0;victim.hide=0;victim.cover=0;
+        auto aim=pod.attackPoint(killer,victim);
+        killer.x=aim[0]-.97f*killer.scale/pod.aspect;killer.y=aim[1];
+        pod.update(.01f);
+    };
+    contact();assert(pod.fish.size()==2&&std::abs(victim.health-.82)<.001);
+    assert(killer.bite>.9f&&killer.cooldown>3.9f&&victim.escape>0&&victim.wounds[0].radius>0);
+    double injured=victim.health;
+    pod.update(.01f);assert(victim.health>=injured); // no repeated damage during cooldown
+    double previousHealth=victim.health;
+    contact();assert(std::abs(previousHealth-victim.health-.12)<.001&&victim.wounds[1].radius>0);
+    previousHealth=victim.health;
+    contact();assert(std::abs(previousHealth-victim.health-.07)<.001&&victim.wounds[2].radius>0);
+    for(int i=0;i<30;i++)contact();
+    assert(pod.fish.size()==2&&pod.deaths==0&&victim.health>=.12&&victim.health<=.221);
+    assert(!killer.canEat(victim)); // weak sharks are left alone
+    Tank scarSave=pod;scarSave.file=file;scarSave.save();
+    Tank scarReload(file);
+    auto scarred=scarReload.resident(victim.id);
+    assert(scarred&&std::abs(scarred->health-victim.health)<.00001);
+    for(int i=0;i<3;i++){
+        assert(std::abs(scarred->wounds[i].x-victim.wounds[i].x)<.00001);
+        assert(std::abs(scarred->wounds[i].radius-victim.wounds[i].radius)<.00001);
+    }
+    // Older saves without a wound extension still load normally.
+    std::ifstream savedScars(file);std::string savedText((std::istreambuf_iterator<char>(savedScars)),{});
+    savedText.resize(savedText.find("BITES1"));
+    std::ofstream(file)<<savedText;
+    Tank oldSave(file);assert(oldSave.resident(victim.id)->wounds[0].radius==0);
+    std::ofstream(file)<<savedText<<"BITES1 1\n"<<victim.id<<" 0 0 -1 .2 0 0 0 0 0 0 0 0\n";
+    bool badScar=false;try{Tank invalidScar(file);}catch(const std::runtime_error&){badScar=true;}
+    assert(badScar);scarSave.save();
+    // Normal pursuit must reach the bite point, not just a forced overlap.
+    for(int id=1;id<=3;id++){
+        Tank chase("");chase.fish.clear();chase.fish.reserve(2);chase.next=id;
+        auto &o=chase.add(orca,chase.next++);o.meals=25;o.scale=o.length();
+        o.x=.18f;o.y=.50f;o.heading=0;o.fullness=.49;o.huntGrace=0;
+        auto &s=chase.add(shark,chase.next++);s.x=.62f;s.y=.50f;s.heading=0;s.fullness=1;
+        for(int frame=0;frame<3600;frame++)chase.update(1.f/30);
+        assert(chase.fish.size()==2&&chase.deaths==0);
+        assert(std::any_of(s.wounds.begin(),s.wounds.end(),[](const BiteMark &w){return w.radius>0;}));
+    }
+    Tank freshAdoption("");freshAdoption.file=file;freshAdoption.save();
+    Tank adoption(file);size_t previous=adoption.fish.size();int balance=adoption.coins;
+    assert(adoption.adoptOrcas());Tank adoptionReload(file);
+    assert(adoptionReload.fish.size()==previous+2&&adoptionReload.coins==balance);
+    assert(!adoptionReload.adoptOrcas());
     for(auto invalid:{"REEF4 unknown","REEF3 12 0 2 0 0 1 0 \"lost\"","3 4 5"}){
         std::ofstream(file)<<invalid;
         bool rejected=false;

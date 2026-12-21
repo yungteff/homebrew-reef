@@ -2,7 +2,7 @@ PREFIX ?= /usr/local
 CXXFLAGS ?= -O2
 ifeq ($(shell uname),Darwin)
 SRC = src/mac.mm
-FLAGS = -fobjc-arc -DGL_SILENCE_DEPRECATION -framework Cocoa -framework OpenGL -framework Carbon
+FLAGS = -fobjc-arc -DGL_SILENCE_DEPRECATION -framework Cocoa -framework OpenGL -framework Carbon -framework QuartzCore
 else
 SRC = src/linux.cpp
 FLAGS = -lGL -lX11 -lXext

@@ -135,11 +135,13 @@ struct XShop {
                     text(225,414,"This fish will leave permanently.");
                     button("Cancel");text(438,456,"Confirm sale: "+to_string(quote)+" coins");
                 }else{
+                    if(kind==shark&&std::any_of(f->wounds.begin(),f->wounds.end(),[](const BiteMark &w){return w.radius>0;}))
+                        text(225,414,"Orca bite wounds - feed to recover health");
                     if(auto state=f->escapeStatus())text(225,414,state);
                     button("Sell for "+to_string(f->resale())+" coins...");
                 }
             }else{
-                text(225,375,kind>=shark?"Apex predator! Groupers at 50% hunger, others at 65%.":kind==predator?"Predator! Eats smaller fish at 50% hunger.":t.news);
+                text(225,375,kind==orca?"Alpha of the reef: hunts and bites sharks.":kind>=shark?"Apex predator! Groupers at 50% hunger, others at 65%.":kind==predator?"Predator! Eats smaller fish at 50% hunger.":t.news);
                 bool ok=t.coins>=prices[kind];
                 button(!ok?"Not enough coins":"Buy "+std::string(species[kind])+" for "+to_string(prices[kind])+" coins",ok);
             }

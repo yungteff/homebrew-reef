@@ -13,14 +13,14 @@
 
 #include <iomanip>
 #include <string>
-inline constexpr const char* species[]={"Clownfish","Blue tang","Butterflyfish","Royal gramma","Copperband","Grouper","Reef shark","Octopus"};
-inline constexpr int prices[]={12,16,18,24,28,36,160,120};
-inline constexpr int predator=5, shark=6, octopus=7, varieties=8;
+inline constexpr const char* species[]={"Clownfish","Blue tang","Butterflyfish","Royal gramma","Copperband","Grouper","Reef shark","Octopus","Orca"};
+inline constexpr int prices[]={12,16,18,24,28,36,160,120,320};
+inline constexpr int predator=5, shark=6, octopus=7, orca=8, varieties=9;
 // Reference total lengths in cm, in species order. See README for sources.
 // The octopus uses extended length as a proxy for its moving arm span.
-inline constexpr float adultCm[varieties]={11,31,23,7.5f,20,50,200,80};
+inline constexpr float adultCm[varieties]={11,31,23,7.5f,20,50,200,80,500};
 // Neutral nose-to-tail spans of the procedural meshes in fish.hpp.
-inline constexpr float meshSpan[varieties]={2.37f,2.545f,2.405f,2.37f,2.525f,2.405f,2.60f,2.1f};
+inline constexpr float meshSpan[varieties]={2.37f,2.545f,2.405f,2.37f,2.525f,2.405f,2.60f,2.1f,2.60f};
 inline constexpr float waterHeightCm=640;
 inline int favorite(int kind){return kind>=shark?2:kind%3;}
 inline constexpr int portions[]={8,6,5};
@@ -30,11 +30,13 @@ struct Egg { int kind; float x,y; double remaining; };
 // Speeds in water heights per second, tail cadence in cycles per second.
 // Small reef fish alternate fin strokes and glides. Sharks sustain thrust.
 struct SwimStyle {float cruise,beat,turnRate,coast;};
-inline constexpr SwimStyle swimming[shark+1]={
+inline constexpr SwimStyle swimming[varieties]={
     {.046f,3.6f,4.1f,.26f}, {.077f,2.6f,3.3f,.48f}, {.057f,2.9f,3.6f,.35f},
     {.044f,3.9f,4.3f,.22f}, {.054f,2.8f,3.4f,.34f}, {.061f,1.8f,2.7f,.34f},
-    {.106f,1.1f,1.9f,.78f}
+    {.106f,1.1f,1.9f,.78f}, {0,1,1,1}, {.14f,.85f,1.6f,.85f}
 };
+struct BiteMark {float x=0,y=0,radius=0,damage=0;};
+static_assert(sizeof(BiteMark)==4*sizeof(float));
 struct Fish {
     float x,y,depth,heading,tilt,phase,goalX,goalY,timer,scale;
     float speed=.055f,effort=.42f,turn=0,cooldown=0,bite=0,cover=0;
@@ -42,6 +44,7 @@ struct Fish {
     int meals=0,kind=0,id=0;
     double fullness=.36,health=1,breed=0,age=0;
     bool fry=false;
+    std::array<BiteMark,3> wounds{}; // Head, flank and tail, in model coordinates.
     double huntGrace=0;
     // Transient movement state. Only the octopus uses cover for camouflage.
     int targetID=0;
@@ -52,10 +55,17 @@ struct Fish {
     const char *escapeStatus()const{
         return sheltered()?"Hiding in coral":escape>0?"Fleeing to coral":nullptr;
     }
+    int careLevel()const{
+        if(health<=0)return 0;
+        if(health<=.30||fullness<=.01)return 2;
+        return health<.65||fullness<.15||needsFeeding()?1:0;
+    }
     bool needsFeeding()const{return kind>=predator&&!fry&&fullness<=.55;}
     bool hungryHunter()const{return needsFeeding()&&fullness<=.50&&huntGrace<=0;}
     bool canEat(const Fish &other)const{
         if(!hungryHunter()||outside()||other.outside()||other.sheltered()||other.health<=0||health<=0)return false;
+        if(other.kind==orca)return false;
+        if(kind==orca)return other.kind==shark&&other.health>.22;
         if(kind>=shark){
             if(other.kind==predator)return true;
             if(fullness>.35)return false;
@@ -69,8 +79,11 @@ struct Fish {
         if(fry)growth*=.4f+.6f*std::min(1.f,meals/5.f);
         return adultCm[kind]*growth;
     }
-    float length()const{return lengthCm()/(waterHeightCm*meshSpan[kind]);}
+    // A display floor keeps tiny residents readable at desktop scale.
+    // Biological length remains available separately for diet and growth.
+    float length()const{return (kind==orca?.65f:1.f)*std::max((fry?.014f:.032f)*(1-.30f*std::exp(-meals*.115f)),lengthCm()/(waterHeightCm*meshSpan[kind]));}
 };
+struct CareAlert {int level=0,affected=0,critical=0,worstID=0;};
 struct Tank {
     static constexpr size_t populationGoal=36;
     static constexpr double visitAfter=30*60,visitInterval=5*60;
@@ -139,6 +152,26 @@ struct Tank {
             if(in>>idle>>due && idle>=0 && due>=visitAfter){
                 unfed=idle;nextVisit=due;
             }
+            // Optional extension: old REEF3 saves have no bite records.
+            std::string extension;
+            if(in>>extension){
+                int wounded;
+                if(extension!="BITES1"||!(in>>wounded)||wounded<0||wounded>int(fish.size()))
+                    throw std::runtime_error("Invalid Reef bite records");
+                std::unordered_set<int> marked;
+                for(int i=0;i<wounded;i++){
+                    int id;
+                    if(!(in>>id)||!marked.insert(id).second)throw std::runtime_error("Invalid wounded resident");
+                    auto f=std::find_if(fish.begin(),fish.end(),[&](const Fish &v){return v.id==id;});
+                    if(f==fish.end()||f->kind!=shark)throw std::runtime_error("Invalid wounded shark");
+                    for(auto &w:f->wounds){
+                        if(!(in>>w.x>>w.y>>w.radius>>w.damage)||!std::isfinite(w.x)||!std::isfinite(w.y)||
+                           !std::isfinite(w.radius)||!std::isfinite(w.damage)||w.x< -1.5f||w.x>1.1f||
+                           std::abs(w.y)>.5f||w.radius<0||w.radius>.3f||w.damage<0||w.damage>1)
+                            throw std::runtime_error("Invalid bite mark");
+                    }
+                }
+            }
             return;
         }
         in.clear();in.seekg(0);
@@ -149,6 +182,17 @@ struct Tank {
             else if(existing)throw std::runtime_error("Unrecognized or incomplete Reef save. Original file preserved.");
             f.scale=f.length();
         }
+    }
+    // Explicit, idempotent adoption: existing saves gain a pair only on request.
+    bool adoptOrcas(){
+        for(auto &f:fish)if(f.kind==orca)return false;
+        for(int i=0;i<2;i++){
+            auto &f=add(orca,next++);f.meals=25;f.scale=f.length();
+            f.x=i?.76f:.24f;f.y=i?.68f:.42f;
+            f.fullness=.45;f.huntGrace=8;
+        }
+        news="Two orcas joined the reef - the new apex predators";
+        save();return true;
     }
     void save(){
         if(file.empty())return;
@@ -162,6 +206,15 @@ struct Tank {
             <<' '<<f.breed<<' '<<f.age<<' '<<f.fry<<'\n';
         for(auto e:eggs)out<<e.kind<<' '<<e.x<<' '<<e.y<<' '<<e.remaining<<'\n';
         out<<unfed<<' '<<nextVisit<<'\n';
+        int wounded=0;
+        auto marked=[](const Fish &f){return f.kind==shark&&std::any_of(f.wounds.begin(),f.wounds.end(),[](const BiteMark &w){return w.radius>0;});};
+        for(auto &f:fish)wounded+=marked(f);
+        out<<"BITES1 "<<wounded<<'\n';
+        for(auto &f:fish)if(marked(f)){
+            out<<f.id;
+            for(auto &w:f.wounds)out<<' '<<w.x<<' '<<w.y<<' '<<w.radius<<' '<<w.damage;
+            out<<'\n';
+        }
         out.close();
         if(!out || std::rename(tmp.c_str(),file.c_str()))perror("Saving Reef");
     }
@@ -194,6 +247,19 @@ struct Tank {
             if(score<nearest){nearest=score;id=f.id;}
         }
         return id;
+    }
+    CareAlert careAlert()const{
+        CareAlert alert;
+        double lowestHealth=2;
+        for(auto &f:fish){
+            int level=f.careLevel();
+            if(!level)continue;
+            alert.affected++;alert.critical+=level==2;
+            if(level>alert.level||(level==alert.level&&f.health<lowestHealth)){
+                alert.level=level;alert.worstID=f.id;lowestHealth=f.health;
+            }
+        }
+        return alert;
     }
     bool crowded()const{return fish.size()>populationGoal;}
     bool alertVisitor()const{return crowded()&&unfed>=visitAfter-300;}
@@ -286,7 +352,7 @@ struct Tank {
         }
         return changed;
     }
-    // Apex hunters prefer groupers even when smaller prey are closer.
+    // Orcas hunt sharks; other large hunters prefer groupers.
     Fish* findPrey(const Fish &hunter,float x,float y,float &distance){
         Fish *target=nullptr;
         float best=0;
@@ -300,6 +366,37 @@ struct Tank {
             }
         }
         return target;
+    }
+    // A strike aims at a specific part of the shark, rather than its center.
+    std::array<float,2> attackPoint(const Fish &hunter,const Fish &prey)const{
+        if(hunter.kind!=orca)return {prey.x,prey.y};
+        static constexpr float sites[]={.67f,.02f,-.68f};
+        float x=sites[(hunter.id+hunter.meals)%3];
+        float t=std::clamp((x-.57f)/.43f,0.f,1.f);
+        float profile=sqrtf(std::max(0.f,1-x*x))*(.79f+.31f*x+.14f*cosf(3.2f*x)-.32f*t*t*(3-2*t));
+        float y=.045f*(1-x*x)+(hunter.y>=prey.y?1:-1)*.86f*.241f*profile;
+        float c=cosf(prey.tilt),sn=sinf(prey.tilt);
+        return {prey.x+cosf(prey.heading)*(x*c-y*sn)*prey.scale/aspect,
+                prey.y+(x*sn+y*c)*prey.scale};
+    }
+    bool biteShark(Fish &hunter,Fish &prey,float localX,float localY){
+        if(hunter.kind!=orca||prey.kind!=shark||prey.health<=.22||hunter.cooldown>0)return false;
+        int region=localX>.43f?0:localX<-.40f?2:1;
+        static constexpr double damage[]={.18,.12,.07};
+        static constexpr const char *names[]={"head","flank","tail"};
+        double before=prey.health;
+        prey.health=std::max(.12,prey.health-damage[region]);
+        auto &w=prey.wounds[region];
+        w.x=std::clamp(localX,-1.3f,.93f);w.y=std::clamp(localY,-.4f,.4f);
+        w.damage=std::min(1.f,w.damage+float(before-prey.health));
+        w.radius=(region==1?.125f:region==0?.095f:.085f)+.025f*std::min(1.f,w.damage*3);
+        prey.escape=5;prey.hide=0;
+        prey.refugeX=hunter.x<prey.x?.98f:.02f;prey.refugeY=prey.y<.5f?.82f:.18f;
+        hunter.bite=1;hunter.cooldown=4;hunter.rest=6;hunter.targetID=0;hunter.timer=0;
+        hunter.fullness=std::min(.95,hunter.fullness+.10);hunter.meals++;
+        news="Orca #"+std::to_string(hunter.id)+" bit Reef shark #"+std::to_string(prey.id)+
+             " on the "+names[region]+" ("+std::to_string(int(std::round(prey.health*100)))+"% health)";
+        return true;
     }
     // Choose a branch cluster once per escape. Penalize routes that would
     // take the fish past the hunter, even if that colony is slightly closer.
@@ -327,9 +424,9 @@ struct Tank {
             f.escape=food.empty()?std::max(0.f,f.escape-dt):0.f;
         }
         if(!food.empty())return;
-        for(int tier=1;tier>=0;--tier)for(size_t i=0;i<fish.size();++i){
+        for(int tier=2;tier>=0;--tier)for(size_t i=0;i<fish.size();++i){
             auto &h=fish[i];
-            if((h.kind>=shark)!=tier||!h.hungryHunter()||h.cooldown>0||h.rest>0||
+            if((h.kind==orca?2:h.kind>=shark?1:0)!=tier||!h.hungryHunter()||h.cooldown>0||h.rest>0||
                h.escape>0||h.sheltered())continue;
             float nose=h.kind==octopus?0:.97f*h.scale;
             float distance=100;
@@ -338,10 +435,15 @@ struct Tank {
             h.targetID=prey?prey->id:0;
             if(prey)targets[i]=int(prey-fish.data());
             if(!prey||prey->escape>0)continue;
-            if(distance<(h.kind==octopus?.23f:.34f))fleeToCoral(*prey,h);
+            if(distance<(h.kind==orca?.65f:h.kind==octopus?.23f:.34f)){
+                if(h.kind==orca){
+                    prey->escape=4;prey->refugeX=h.x<prey->x?.98f:.02f;
+                    prey->refugeY=prey->y<.5f?.82f:.18f;
+                }else fleeToCoral(*prey,h);
+            }
         }
         for(auto &f:fish){
-            if(f.escape<=0||hypotf((f.refugeX-f.x)*aspect,f.refugeY-f.y)>.04f)continue;
+            if(f.kind==shark||f.escape<=0||hypotf((f.refugeX-f.x)*aspect,f.refugeY-f.y)>.04f)continue;
             f.escape=0;f.hide=random(6,12);f.timer=0;
             for(size_t i=0;i<fish.size();++i)if(targets[i]==int(&f-fish.data())){
                 targets[i]=-1;
@@ -598,15 +700,27 @@ struct Tank {
                     }
                 }
             }else if(prey){
-                d=hypotf((prey->x-mx)*aspect,prey->y-my);
-                hunt=true;tx=prey->x;ty=prey->y;
-                if(d<.07f)f.bite=1;
-                if(d<.016f+prey->scale*.48f){
+                auto aim=attackPoint(f,*prey);
+                d=hypotf((aim[0]-mx)*aspect,aim[1]-my);
+                hunt=true;tx=aim[0];ty=aim[1];
+                if(f.kind==orca)f.depth=std::max(0.f,prey->depth-.015f);
+                if(d<(f.kind==orca?.18f:.07f))f.bite=1;
+                if(d<(f.kind==orca?.006f+prey->scale*.14f:.016f+prey->scale*.48f)&&
+                   (f.kind!=orca||std::abs(cosf(prey->heading))>.35f)){
                     std::string hunter=wild?(f.kind==shark?"Wild shark":"Wild grouper"):std::string(species[f.kind])+" #"+std::to_string(f.id);
-                    news=hunter+" ate "+species[prey->kind]+" #"+std::to_string(prey->id);
-                    if(wild)sendAway();
-                    prey->health=0;deaths++;dirty=true;
-                    f.fullness=.83;f.cooldown=5;f.meals++;f.timer=0;hunt=false;
+                    if(f.kind==orca){
+                        // Map the actual mouth contact back into the shark's model.
+                        float horizontal=(mx-prey->x)*aspect/cosf(prey->heading);
+                        float vertical=my-prey->y;
+                        float localX=(horizontal*cosf(prey->tilt)+vertical*sinf(prey->tilt))/prey->scale;
+                        float localY=(-horizontal*sinf(prey->tilt)+vertical*cosf(prey->tilt))/prey->scale;
+                        dirty=biteShark(f,*prey,localX,localY)||dirty;hunt=false;
+                    }else{
+                        news=hunter+" ate "+species[prey->kind]+" #"+std::to_string(prey->id);
+                        if(wild)sendAway();
+                        prey->health=0;deaths++;dirty=true;
+                        f.fullness=.83;f.cooldown=5;f.meals++;f.timer=0;hunt=false;
+                    }
                 }
             }
             bool chase=k>=0||hunt;
@@ -661,7 +775,7 @@ struct Tank {
             float speed=chase?(.17f+.16f*std::min(1.f,d*6)):cruise;
             // Short startle burst, then fatigue gives the hunter a chance.
             if(flee)speed=.205f+.295f*std::clamp((f.escape-3.16f)*2.5f,0.f,1.f);
-            if(hunt)speed=f.kind==shark?.44f:.39f;
+            if(hunt)speed=f.kind==orca?.57f:f.kind==shark?.44f:.39f;
             if(gulp){speed=.025f;f.speed*=expf(-dt*17);}
             speed*=(.72f+.28f*f.health)*(f.fry?.77f:1.f);
             speed*=1-(chase?.56f:.37f)*turning;

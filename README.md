@@ -6,7 +6,7 @@ Reef brings that feeling to macOS and Linux. You start with seven tropical fish.
 
 [macOS](#macos) · [Linux](#linux) · [Feeding and care](#feeding-and-care) · [Performance](#background-performance) · [MIT license](LICENSE)
 
-![Reef shark, tropical fish and an octopus swimming between two coral colonies](preview.png)
+![An orca, reef shark, tropical fish and an octopus swimming between coral colonies](preview.png)
 
 ## First swim
 
@@ -146,3 +146,29 @@ See [Contributing](CONTRIBUTING.md) for testing and issue reporting.
 ## License
 
 [MIT](LICENSE) © 2026 Reef contributors.
+
+## Orcas and readable fish sizes (0.14.0)
+
+Orcas are the alpha predators of the reef. They hunt reef sharks, taking separate, nonfatal bites with a four-second recovery between strikes. Sharks flee through open water. Other predators cannot eat orcas, and orcas leave the smaller reef residents alone. Keep orcas fed to deter shark hunting. They cost 320 coins in the shop.
+
+On macOS, launch with `--add-orcas` to adopt a pair for an existing reef. This is a one-time convenience: if an orca already lives in your reef, it adds none. Existing residents and coins are preserved. Orca bites leave sharks alive. Other causes of death, including starvation and old age, still apply.
+
+Small fish now have a minimum display size that grows with meals. Fry are smaller; biological lengths used for diets remain unchanged. Orcas and sharks retain their much larger silhouettes.
+
+### Orca appearance (0.14.1)
+
+Orcas now use a dedicated model with a blunt head, rounded paddle flippers, small dark eyes, clean white eye patches and a belly blaze. Their tail strokes move vertically. Their display scale is reduced by 35% from the initial orca release so the pair fits the aquarium; biological lengths and shark-hunting rules are unchanged.
+
+### Visible shark bites (0.14.2)
+
+![Head, flank and tail bite marks on surviving sharks in an isolated test scene](bites.png)
+
+Orcas aim at the head, flank or tail. A bite removes 18, 12 or 7 health points respectively. Damage follows the actual mouth contact position; a strike carves a visible notch and leaves a dark wound rim on that part of the shark. The marks move with the shark and also appear in its shop portrait. Marks are saved locally and remain as scars when health recovers.
+
+Sharks survive bites with at least 12% health, and orcas leave sharks at 22% health or below alone. Each successful bite feeds the orca, followed by a recovery interval. Feeding an injured shark restores health through the normal simulation. Existing REEF3 saves load without modification; new saves append an optional BITES1 section for the wound locations.
+
+### Fish care alerts on macOS (0.14.3)
+
+The menu-bar fish gains an amber warning badge when a resident needs feeding or has under 65% health. The badge pulses red when any resident has 30% health or less, or is nearly out of food (1% fullness or less). It stays visible while the aquarium is covered by other windows.
+
+Hover over the icon for the number of fish at risk and the most urgent resident's health and hunger. Click the care warning in the menu to inspect that fish. The red pulse becomes steady when Reduce Motion is enabled, and warnings clear automatically as residents recover. Pausing the aquarium preserves the warning while freezing the simulation.
